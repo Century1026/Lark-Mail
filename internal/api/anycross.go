@@ -560,6 +560,19 @@ type AnyCrossLogSearch struct {
 	Debug      bool
 }
 
+// anyCrossFilterPaths shapes a log-search filter the way the console sends it: a list of cascader paths
+// ([][]string), one single-element path per value. A flat []string makes the API fail with
+// "cannot unmarshal string into ... of type []string" (HTTP 200, code 15000000).
+func anyCrossFilterPaths(values []string) [][]string {
+	paths := make([][]string, 0, len(values))
+	for _, v := range values {
+		if v = strings.TrimSpace(v); v != "" {
+			paths = append(paths, []string{v})
+		}
+	}
+	return paths
+}
+
 func (c *AnyCrossClient) SearchLogs(opts AnyCrossLogSearch) (map[string]interface{}, error) {
 	now := time.Now()
 	if opts.BeforeMS == 0 {
@@ -576,8 +589,8 @@ func (c *AnyCrossClient) SearchLogs(opts AnyCrossLogSearch) (map[string]interfac
 	}
 	body := map[string]interface{}{
 		"timeRange":   map[string]int64{"left": opts.AfterMS, "right": opts.BeforeMS},
-		"projectList": opts.ProjectIDs, "flowList": opts.FlowIDs,
-		"flowSnapshotList": []string{}, "status": opts.Statuses,
+		"projectList": anyCrossFilterPaths(opts.ProjectIDs), "flowList": anyCrossFilterPaths(opts.FlowIDs),
+		"flowSnapshotList": [][]string{}, "status": anyCrossFilterPaths(opts.Statuses),
 		"connectorList": []string{}, "contentList": []string{},
 		"asc": false, "orCondition": false,
 		"pageSize": opts.PageSize, "page": opts.Page, "debug": opts.Debug,
