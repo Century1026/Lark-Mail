@@ -276,6 +276,33 @@ lark sheet resize T4mHsrFyzhXrj0tVzRslUGx8gkA --sheet abc123 --widths '{"0":60,"
 lark sheet resize T4mHsrFyzhXrj0tVzRslUGx8gkA --all 200 --cols 17
 ```
 
+### Comment on a Cell (anchored comments)
+
+The Open API only makes whole-document comments. `lark sheet comment` posts a
+comment anchored to one cell, the same as the Comment button in the web app, and
+attaches it so the cell shows its marker.
+
+It works through the web app's own endpoints, run from inside a signed-in Lark
+tab of a browser with remote debugging on (ThinkPad Chrome on 9222, Mac Dia on
+9223, or set `LARK_CDP_PORT`). No cookies are read or stored. The comment is
+posted as the user signed in to that browser.
+
+```bash
+# Show exactly what would be posted (resolves @mentions, posts nothing)
+lark sheet comment add <token> --sheet qY2J6z --cell G1 --text "@{Abdul Mateen} what this column means" --dry-run
+
+# Post it (this notifies anyone mentioned; it is a send, so follow the outbound-message rule)
+lark sheet comment add <token> --sheet qY2J6z --cell G1 --text "@{Abdul Mateen} what this column means"
+
+# List comments with the cell each is anchored to
+lark sheet comment list <token> --sheet qY2J6z
+```
+
+- Mention people as `@{Display Name}`; the name must match exactly one person.
+- One cell only (`G1`), no ranges. Quote shown in the UI is `G1 <cell text>`.
+- `--no-notify` posts without notifying mentioned people.
+- Always `--dry-run` first and show the user the exact text, cell and recipient.
+
 ## Extracting IDs from URLs
 
 The spreadsheet_token is from the spreadsheet URL:
