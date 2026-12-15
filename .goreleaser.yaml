@@ -50,7 +50,7 @@ changelog:
 
 release:
   github:
-    owner: yjwong
+    owner: seahyc
     name: lark-cli
   draft: false
   prerelease: auto
