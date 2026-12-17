@@ -224,6 +224,41 @@ func TestLinkWorkspaceOriginValidation(t *testing.T) {
 	}
 }
 
+func TestLinkResolverDisablesBrowserctrlShapeRedaction(t *testing.T) {
+	isolateConfig(t)
+	dir := t.TempDir()
+	log := dir + "/env"
+	script := `#!/bin/sh
+printf '%s\n' "${BROWSERCTRL_REDACT:-unset} $*" >> "$LARK_TEST_ENV"
+case "$5" in
+ tabs) echo '[{"url":"https://example.larksuite.com/next/messenger/"}]';;
+ open) echo ABCD1234;;
+ eval) echo '{"permission":1,"url":"https://applink.larksuite.com/client/chat/open?chatId=123&position=7"}';;
+ close) :;;
+ *) exit 1;;
+esac
+`
+	if err := os.WriteFile(dir+"/browserctrl", []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	t.Setenv("LARK_TEST_ENV", log)
+	t.Setenv("LARK_MSG_LINK_BROWSER", "chrome")
+	t.Setenv("BROWSERCTRL_REDACT", "1")
+	if _, err := resolveMessageURL(context.Background(), testMsgLink); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if !strings.HasPrefix(line, "0 ") {
+			t.Fatalf("browserctrl did not get BROWSERCTRL_REDACT=0: %q", line)
+		}
+	}
+}
+
 // fakeBrowserctrl installs a browserctrl stub reporting the given tab URLs.
 func fakeBrowserctrl(t *testing.T, tabs string) {
 	t.Helper()

@@ -250,6 +250,19 @@ func discoverWorkspaceOrigin(tabURLs []string) (string, bool, error) {
 	return "", false, nil
 }
 
+// browserctrlEnv keeps the caller's environment but lets the resolver's browser output through unredacted: the
+// link it returns is the command's result, not a credential to scrub. browserctrl masks a credential-shaped link
+// token as "[redacted credential]", which would make lark msg link useless. Scoped to the resolver's children.
+func browserctrlEnv() []string {
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, e := range os.Environ() {
+		if !strings.HasPrefix(e, "BROWSERCTRL_REDACT=") {
+			env = append(env, e)
+		}
+	}
+	return append(env, "BROWSERCTRL_REDACT=0")
+}
+
 // evalInMessengerTab opens a dedicated background Messenger tab in the selected
 // browser, evaluates the script built for the workspace origin, and always closes
 // the tab. It never focuses or raises the tab. The script must return a string.
@@ -271,6 +284,7 @@ func evalInMessengerTab(ctx context.Context, buildScript func(origin string) str
 	run := func(args ...string) ([]byte, error) {
 		args = append([]string{"--browser", browser, "--agent-id", agent}, args...)
 		c := exec.CommandContext(ctx, "browserctrl", args...)
+		c.Env = browserctrlEnv()
 		var stderr bytes.Buffer
 		c.Stderr = &stderr
 		b, e := c.Output()
@@ -325,7 +339,9 @@ func evalInMessengerTab(ctx context.Context, buildScript func(origin string) str
 	defer func() {
 		cleanup, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()
-		_ = exec.CommandContext(cleanup, "browserctrl", "--browser", browser, "--agent-id", agent, "close", tab).Run()
+		closeCmd := exec.CommandContext(cleanup, "browserctrl", "--browser", browser, "--agent-id", agent, "close", tab)
+		closeCmd.Env = browserctrlEnv()
+		_ = closeCmd.Run()
 	}()
 	result, err := run("eval", tab, buildScript(origin))
 	if err == nil && discovered {
