@@ -160,3 +160,26 @@ func contains(value, fragment string) bool {
 	}
 	return false
 }
+
+func TestAnyCrossSearchLogsSendsFiltersAsPaths(t *testing.T) {
+	var body map[string]interface{}
+	httpClient := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		payload, _ := json.Marshal(map[string]interface{}{"code": 0, "data": map[string]interface{}{"count": 0}})
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(bytes.NewReader(payload)),
+			Request:    r,
+		}, nil
+	})}
+	client := newAnyCrossClientForTest("https://anycross.test", "session=test", "csrf", httpClient)
+	if _, err := client.SearchLogs(AnyCrossLogSearch{ProjectIDs: []string{"p1"}, FlowIDs: []string{"f1", "f2"},
+		Statuses: []string{"failed"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := json.Marshal([]interface{}{body["projectList"], body["flowList"], body["status"], body["flowSnapshotList"]})
+	if string(got) != `[[["p1"]],[["f1"],["f2"]],[["failed"]],[]]` {
+		t.Fatalf("filters not sent as paths: %s", got)
+	}
+}

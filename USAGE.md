@@ -1112,6 +1112,8 @@ Output:
 
 ### Sheets
 
+Cell comments: `lark sheet comment add|list` (anchored comments via a signed-in browser tab; see `skills/lark/references/sheets.md`).
+
 Read and write Lark Sheets (spreadsheets).
 
 The spreadsheet_token is from the URL:
