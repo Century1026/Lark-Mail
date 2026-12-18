@@ -160,6 +160,15 @@ Flags:
 - `--cc`: CC email address(es)
 - `--in-reply-to`: Message-ID for threading
 - `--references`: Message-ID chain for threading
+- `--no-signature`: Skip the signature (also on `mail reply`)
+
+### Signature
+`mail send` and `mail reply` append a signature automatically when `$LARK_CONFIG_DIR/signature.html` exists. The message is then sent as HTML + plain text:
+- `signature.html`: HTML signature, placed after the body (before the quoted original in replies). Do not include a sign-off in `--body`; the signature carries it.
+- `signature.txt`: plain-text version (optional; derived from the HTML if missing)
+- `signature-assets/<file>`: images referenced from the HTML as `cid:<file>`, sent inline
+
+`mail draft` does not add the signature.
 
 **Note**: SMTP server is derived from the IMAP host (imap.x.com → smtp.x.com) unless smtp_host/smtp_port are set in mail.json.
 

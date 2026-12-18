@@ -34,6 +34,7 @@ type SendOptions struct {
 	Attachments      []string    // File paths to attach
 	LarkThreadPrefix string      // Lark thread ID prefix for generating threaded Message-IDs
 	ExtraHeaders     [][2]string // Additional header name/value pairs (e.g. Thread-Topic) written verbatim
+	InlineImages     []InlineImage // Images referenced from HTMLBody as cid:<CID>; sent as multipart/related
 }
 
 // SendResult contains the result of sending an email
@@ -196,7 +197,9 @@ func buildMessage(from string, opts *SendOptions) ([]byte, error) {
 
 		// Body part
 		b.WriteString(fmt.Sprintf("--%s\r\n", boundary))
-		writeBodyPart(&b, opts, boundary)
+		if err := writeBodyPart(&b, opts, boundary); err != nil {
+			return nil, err
+		}
 
 		// Attachment parts
 		for _, path := range opts.Attachments {
@@ -231,24 +234,67 @@ func buildMessage(from string, opts *SendOptions) ([]byte, error) {
 
 		b.WriteString(fmt.Sprintf("--%s--\r\n", boundary))
 	} else {
-		writeBodyPart(&b, opts, boundary)
+		if err := writeBodyPart(&b, opts, boundary); err != nil {
+			return nil, err
+		}
 	}
 
 	return []byte(b.String()), nil
 }
 
+func writeBase64Lines(b *strings.Builder, data []byte) {
+	encoded := base64.StdEncoding.EncodeToString(data)
+	for i := 0; i < len(encoded); i += 76 {
+		end := i + 76
+		if end > len(encoded) {
+			end = len(encoded)
+		}
+		b.WriteString(encoded[i:end])
+		b.WriteString("\r\n")
+	}
+}
+
 // writeBodyPart writes the message body headers and content. With an HTML
 // body it emits a multipart/alternative part (plain text first, HTML second)
-// so clients that render HTML show the formatted version.
-func writeBodyPart(b *strings.Builder, opts *SendOptions, boundary string) {
+// so clients that render HTML show the formatted version. Inline images wrap
+// that in multipart/related so the HTML can reference them as cid:<CID>.
+func writeBodyPart(b *strings.Builder, opts *SendOptions, boundary string) error {
 	if opts.HTMLBody == "" {
 		b.WriteString("Content-Type: text/plain; charset=\"utf-8\"\r\n")
 		b.WriteString("\r\n")
 		b.WriteString(opts.Body)
 		b.WriteString("\r\n")
-		return
+		return nil
 	}
 
+	if len(opts.InlineImages) == 0 {
+		writeAlternative(b, opts, boundary)
+		return nil
+	}
+
+	rel := "REL_" + boundary
+	b.WriteString(fmt.Sprintf("Content-Type: multipart/related; boundary=\"%s\"\r\n", rel))
+	b.WriteString("\r\n")
+	b.WriteString(fmt.Sprintf("--%s\r\n", rel))
+	writeAlternative(b, opts, boundary)
+	for _, img := range opts.InlineImages {
+		data, err := os.ReadFile(img.Path)
+		if err != nil {
+			return fmt.Errorf("reading inline image %s: %w", img.Path, err)
+		}
+		b.WriteString(fmt.Sprintf("--%s\r\n", rel))
+		b.WriteString(fmt.Sprintf("Content-Type: %s; name=\"%s\"\r\n", inlineImageType(img.Path), img.CID))
+		b.WriteString("Content-Transfer-Encoding: base64\r\n")
+		b.WriteString(fmt.Sprintf("Content-ID: <%s>\r\n", img.CID))
+		b.WriteString(fmt.Sprintf("Content-Disposition: inline; filename=\"%s\"\r\n", img.CID))
+		b.WriteString("\r\n")
+		writeBase64Lines(b, data)
+	}
+	b.WriteString(fmt.Sprintf("--%s--\r\n", rel))
+	return nil
+}
+
+func writeAlternative(b *strings.Builder, opts *SendOptions, boundary string) {
 	alt := "ALT_" + boundary
 	b.WriteString(fmt.Sprintf("Content-Type: multipart/alternative; boundary=\"%s\"\r\n", alt))
 	b.WriteString("\r\n")

@@ -1,4 +1,4 @@
-package cmd
+﻿package cmd
 
 import (
 	"bufio"
@@ -19,7 +19,7 @@ var mailCmd = &cobra.Command{
 	Short: "Email commands (IMAP)",
 	Long:  "Read and search emails via IMAP with local caching",
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {
-		validateScopeGroup("mail")
+		// local patch: IMAP mail does not need Lark OAuth
 	},
 }
 
@@ -494,6 +494,7 @@ var (
 	mailSendInReplyTo   string
 	mailSendReferences  []string
 	mailSendAttachments []string
+	mailSendNoSignature bool
 )
 
 var mailSendCmd = &cobra.Command{
@@ -536,6 +537,9 @@ Examples:
 			InReplyTo:   mailSendInReplyTo,
 			References:  mailSendReferences,
 			Attachments: mailSendAttachments,
+		}
+		if !mailSendNoSignature {
+			applySignature(opts, body, "")
 		}
 
 		result, err := mail.Send(opts)
@@ -650,7 +654,20 @@ var (
 	mailReplyCC          []string
 	mailReplyAttachments []string
 	mailReplyAsDraft     bool
+	mailReplyNoSignature bool
 )
+
+// applySignature appends the configured signature (signature.html in the
+// config dir) to an outgoing message. Without one, the message is unchanged.
+func applySignature(opts *mail.SendOptions, text, quoted string) {
+	sig, err := mail.LoadSignature()
+	if err != nil {
+		output.Fatal("SIGNATURE_ERROR", err)
+	}
+	if sig != nil {
+		sig.Apply(opts, text, quoted)
+	}
+}
 
 var mailReplyCmd = &cobra.Command{
 	Use:   "reply",
@@ -737,6 +754,9 @@ Examples:
 				References:       newRefs,
 				Attachments:      mailReplyAttachments,
 				LarkThreadPrefix: larkThreadPrefix,
+			}
+			if !mailReplyNoSignature {
+				applySignature(opts, body, quotedOriginal)
 			}
 
 			if mailReplyAsDraft {
@@ -919,6 +939,7 @@ func init() {
 	mailReplyCmd.Flags().StringSliceVar(&mailReplyCC, "cc", nil, "CC email address(es)")
 	mailReplyCmd.Flags().StringSliceVar(&mailReplyAttachments, "attach", nil, "File path(s) to attach")
 	mailReplyCmd.Flags().BoolVar(&mailReplyAsDraft, "draft", false, "Save as draft instead of sending")
+	mailReplyCmd.Flags().BoolVar(&mailReplyNoSignature, "no-signature", false, "Do not append the signature from signature.html")
 
 	// mail draft flags
 	mailDraftCmd.Flags().StringSliceVar(&mailDraftTo, "to", nil, "Recipient email address(es)")
@@ -940,6 +961,7 @@ func init() {
 	mailSendCmd.Flags().StringVar(&mailSendInReplyTo, "in-reply-to", "", "Message-ID to reply to (for threading)")
 	mailSendCmd.Flags().StringSliceVar(&mailSendReferences, "references", nil, "Message-ID chain for threading")
 	mailSendCmd.Flags().StringSliceVar(&mailSendAttachments, "attach", nil, "File path(s) to attach")
+	mailSendCmd.Flags().BoolVar(&mailSendNoSignature, "no-signature", false, "Do not append the signature from signature.html")
 
 	// mail sync flags
 	mailSyncCmd.Flags().StringVarP(&mailSyncMailbox, "mailbox", "m", "INBOX", "Mailbox to sync")
