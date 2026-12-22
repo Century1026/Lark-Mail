@@ -91,7 +91,8 @@ lark mail search --mailbox Sent
 
 ### View Email Content
 ```bash
-lark mail show --uid <uid>
+lark mail show --uid <uid>          # decoded text + to/cc + attachment names
+lark mail show --uid <uid> --raw    # also include full raw message
 ```
 
 **Body search note**:
@@ -370,9 +371,13 @@ All commands output JSON.
   "subject": "Q4 Report",
   "date": "2025-01-14T09:15:00+08:00",
   "message_id": "<abc123@mail.example.com>",
-  "body": "Hi,\n\nPlease find the Q4 report attached...\n\nBest,\nAlice"
+  "to": "Bob <bob@example.com>",
+  "cc": "Carol <carol@example.com>",
+  "text": "Hi,\n\nPlease find the Q4 report attached...\n\nBest,\nAlice",
+  "attachments": ["Q4_Report.pdf"]
 }
 ```
+`mail show` reads from the local cache first (bodies cached by `mail sync --include-bodies` or a previous `mail show`) and only connects to IMAP on a miss, caching the result; `source` says which (`cache` or `server`). `text` is the decoded text/plain body (stripped HTML as fallback), quoted history included. `attachments` lists real attachment file names (inline images are skipped). Pass `--raw` to also get the full raw RFC822 message as `body` (large: includes base64 attachments); only needed for debugging MIME.
 
 ### mail sync Output
 ```json

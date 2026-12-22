@@ -310,6 +310,7 @@ Examples:
 var (
 	mailShowMailbox string
 	mailShowUID     uint32
+	mailShowRaw     bool
 )
 
 var mailShowCmd = &cobra.Command{
@@ -319,33 +320,79 @@ var mailShowCmd = &cobra.Command{
 
 The UID can be obtained from search results.
 
+By default only the decoded text body, To/Cc and attachment file names are
+returned. Use --raw to also get the full raw message.
+
 Examples:
   lark mail show --uid 12345
+  lark mail show --uid 12345 --raw
   lark mail show --mailbox INBOX --uid 12345`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if mailShowUID == 0 {
 			output.Fatalf("VALIDATION_ERROR", "--uid is required")
 		}
 
-		client, err := mail.Connect()
-		if err != nil {
-			output.Fatal("CONNECTION_ERROR", err)
-		}
-		defer client.Close()
+		var body []byte
+		var envelope *mail.Envelope
+		source := "server"
 
-		_, err = client.SelectMailbox(mailShowMailbox)
-		if err != nil {
-			output.Fatal("IMAP_ERROR", err)
+		// Prefer the local cache (filled by `mail sync --include-bodies`).
+		cache, cacheErr := mail.OpenCache()
+		if cacheErr == nil {
+			defer cache.Close()
+			if cached, err := cache.GetMessageBody(mailShowMailbox, mailShowUID); err == nil && cached != nil && len(cached.Body) > 0 {
+				body = cached.Body
+				source = "cache"
+				if env, err := cache.GetEnvelope(mailShowMailbox, mailShowUID); err == nil && env != nil {
+					envelope = &mail.Envelope{
+						UID:       mail.UID(env.UID),
+						MessageID: env.MessageID,
+						Date:      env.Date.Unix(),
+						FromAddr:  env.FromAddr,
+						FromName:  env.FromName,
+						Subject:   env.Subject,
+					}
+				}
+			}
 		}
 
-		body, envelope, err := client.FetchMessage(mail.UID(mailShowUID))
-		if err != nil {
-			output.Fatal("IMAP_ERROR", err)
+		if body == nil {
+			client, err := mail.Connect()
+			if err != nil {
+				output.Fatal("CONNECTION_ERROR", err)
+			}
+			defer client.Close()
+
+			if _, err = client.SelectMailbox(mailShowMailbox); err != nil {
+				output.Fatal("IMAP_ERROR", err)
+			}
+
+			body, envelope, err = client.FetchMessage(mail.UID(mailShowUID))
+			if err != nil {
+				output.Fatal("IMAP_ERROR", err)
+			}
+			if cacheErr == nil && len(body) > 0 {
+				_ = cache.UpsertMessageBody(mailShowMailbox, mailShowUID, body)
+			}
 		}
 
+		parsed := mail.ParseMessage(body)
 		result := map[string]interface{}{
-			"uid":  mailShowUID,
-			"body": string(body),
+			"uid":    mailShowUID,
+			"text":   parsed.Text,
+			"source": source,
+		}
+		if parsed.To != "" {
+			result["to"] = parsed.To
+		}
+		if parsed.Cc != "" {
+			result["cc"] = parsed.Cc
+		}
+		if len(parsed.Attachments) > 0 {
+			result["attachments"] = parsed.Attachments
+		}
+		if mailShowRaw {
+			result["body"] = string(body)
 		}
 
 		if envelope != nil {
@@ -981,6 +1028,7 @@ func init() {
 	// mail show flags
 	mailShowCmd.Flags().StringVarP(&mailShowMailbox, "mailbox", "m", "INBOX", "Mailbox")
 	mailShowCmd.Flags().Uint32Var(&mailShowUID, "uid", 0, "Email UID (required)")
+	mailShowCmd.Flags().BoolVar(&mailShowRaw, "raw", false, "Also include the full raw RFC822 message (with attachments) as \"body\"")
 
 	// mail fetch flags
 	mailFetchCmd.Flags().StringVarP(&mailFetchMailbox, "mailbox", "m", "INBOX", "Mailbox")
