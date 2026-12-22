@@ -277,16 +277,42 @@ func writeBodyPart(b *strings.Builder, opts *SendOptions, boundary string) error
 	b.WriteString("\r\n")
 	b.WriteString(fmt.Sprintf("--%s\r\n", rel))
 	writeAlternative(b, opts, boundary)
+	seenCID := map[string]bool{}
 	for _, img := range opts.InlineImages {
-		data, err := os.ReadFile(img.Path)
-		if err != nil {
-			return fmt.Errorf("reading inline image %s: %w", img.Path, err)
+		if seenCID[img.CID] {
+			continue // e.g. our banner both in the signature and in the quoted thread
+		}
+		seenCID[img.CID] = true
+		data, ctype := img.Data, img.ContentType
+		if data == nil {
+			var err error
+			data, err = os.ReadFile(img.Path)
+			if err != nil {
+				return fmt.Errorf("reading inline image %s: %w", img.Path, err)
+			}
+			ctype = inlineImageType(img.Path)
+		}
+		if ctype == "" {
+			ctype = "application/octet-stream"
+		}
+		// Name the part with a real extension: some servers (Lark) derive the
+		// stored content type from the file name.
+		name := img.CID
+		if filepath.Ext(name) == "" || len(filepath.Ext(name)) > 5 {
+			ext := ".png"
+			if exts, _ := mime.ExtensionsByType(ctype); len(exts) > 0 {
+				ext = exts[0]
+			}
+			if ctype == "image/jpeg" || ctype == "image/jpg" {
+				ext = ".jpg"
+			}
+			name = "image" + ext
 		}
 		b.WriteString(fmt.Sprintf("--%s\r\n", rel))
-		b.WriteString(fmt.Sprintf("Content-Type: %s; name=\"%s\"\r\n", inlineImageType(img.Path), img.CID))
+		b.WriteString(fmt.Sprintf("Content-Type: %s; name=\"%s\"\r\n", ctype, name))
 		b.WriteString("Content-Transfer-Encoding: base64\r\n")
 		b.WriteString(fmt.Sprintf("Content-ID: <%s>\r\n", img.CID))
-		b.WriteString(fmt.Sprintf("Content-Disposition: inline; filename=\"%s\"\r\n", img.CID))
+		b.WriteString(fmt.Sprintf("Content-Disposition: inline; filename=\"%s\"\r\n", name))
 		b.WriteString("\r\n")
 		writeBase64Lines(b, data)
 	}

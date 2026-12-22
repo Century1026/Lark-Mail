@@ -163,6 +163,9 @@ Flags:
 - `--references`: Message-ID chain for threading
 - `--no-signature`: Skip the signature (also on `mail reply`)
 
+### Reply quoting
+`mail reply` quotes the original the way mail clients do: the HTML part gets an Outlook-style header (From / Sent / To / Cc / Subject) followed by the original message's own HTML, and the inline images it references (sender signatures, logos, pasted screenshots) are re-attached as multipart/related parts, so the thread renders with its images. The text/plain part keeps a `> ` quote. File attachments of the original are not carried over.
+
 ### Signature
 `mail send` and `mail reply` append a signature automatically when `$LARK_CONFIG_DIR/signature.html` exists. The message is then sent as HTML + plain text:
 - `signature.html`: HTML signature, placed after the body (before the quoted original in replies). Do not include a sign-off in `--body`; the signature carries it.

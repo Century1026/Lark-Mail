@@ -712,7 +712,7 @@ func applySignature(opts *mail.SendOptions, text, quoted string) {
 		output.Fatal("SIGNATURE_ERROR", err)
 	}
 	if sig != nil {
-		sig.Apply(opts, text, quoted)
+		sig.Apply(opts, text, quoted, "")
 	}
 }
 
@@ -802,8 +802,19 @@ Examples:
 				Attachments:      mailReplyAttachments,
 				LarkThreadPrefix: larkThreadPrefix,
 			}
+			// Quote the original as HTML (with its inline images), like a
+			// mail client does; the plain-text part keeps the "> " quote.
+			var sig *mail.Signature
 			if !mailReplyNoSignature {
-				applySignature(opts, body, quotedOriginal)
+				sig, err = mail.LoadSignature()
+				if err != nil {
+					output.Fatal("SIGNATURE_ERROR", err)
+				}
+			}
+			quotedHTML, quotedImages := mail.QuoteOriginalHTML(origBody, origEnvelope, fromAddr)
+			if sig != nil || quotedHTML != "" {
+				sig.Apply(opts, body, quotedOriginal, quotedHTML)
+				opts.InlineImages = append(opts.InlineImages, quotedImages...)
 			}
 
 			if mailReplyAsDraft {

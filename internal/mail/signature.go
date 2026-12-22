@@ -14,8 +14,10 @@ import (
 
 // InlineImage is an image embedded in the HTML body and referenced as cid:<CID>.
 type InlineImage struct {
-	CID  string
-	Path string
+	CID         string
+	Path        string // read from disk when Data is nil
+	Data        []byte // in-memory image (e.g. re-attached from a quoted message)
+	ContentType string // used with Data; Path images derive it from the extension
 }
 
 // Signature is the user's outgoing email signature, loaded from the config dir:
@@ -82,9 +84,17 @@ func textToHTML(text string) string {
 // Apply sets opts.Body and opts.HTMLBody to text + signature (+ quoted original,
 // if any) and adds the signature's inline images. An HTML body already set on
 // opts (e.g. from --html-file) gets the signature appended instead of being
-// generated from text.
-func (s *Signature) Apply(opts *SendOptions, text, quoted string) {
-	plain := strings.TrimRight(text, "\r\n ") + "\n\n" + s.Text
+// generated from text. quotedHTML, when set, is used as the HTML quote
+// instead of the plain-text quote (see QuoteOriginalHTML). A nil Signature
+// builds the same body without a signature.
+func (s *Signature) Apply(opts *SendOptions, text, quoted, quotedHTML string) {
+	if s == nil {
+		s = &Signature{}
+	}
+	plain := strings.TrimRight(text, "\r\n ")
+	if s.Text != "" {
+		plain += "\n\n" + s.Text
+	}
 	if quoted != "" {
 		plain += "\n\n" + quoted
 	}
@@ -103,6 +113,13 @@ func (s *Signature) Apply(opts *SendOptions, text, quoted string) {
 		b.WriteString(textToHTML(strings.TrimRight(text, "\r\n ")))
 		b.WriteString("\n")
 		b.WriteString(s.HTML)
+		if quotedHTML != "" {
+			b.WriteString("</div>\n")
+			b.WriteString(quotedHTML)
+			opts.HTMLBody = b.String()
+			opts.InlineImages = append(opts.InlineImages, s.Images...)
+			return
+		}
 		if quoted != "" {
 			b.WriteString(`<br><div style="color:#555555;border-left:2px solid #cccccc;padding-left:10px;margin-top:12px">`)
 			b.WriteString(textToHTML(quoted))
