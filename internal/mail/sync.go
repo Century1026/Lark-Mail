@@ -77,7 +77,7 @@ func Sync(mailbox string, opts *SyncOptions) (*SyncResult, error) {
 	// Don't short-circuit on mbox.NumMessages == 0. Lark's IMAP server has
 	// been observed returning 0 from SELECT in some auth/idle states even
 	// when the server actually holds messages, which caused sync to silently
-	// no-op for days. Always go through GetAllUIDs() — if the server really
+	// no-op for days. Always go through GetAllUIDs() â€” if the server really
 	// has zero messages it returns an empty list and we hit the
 	// "already up to date" branch cleanly.
 
@@ -190,7 +190,7 @@ func Sync(mailbox string, opts *SyncOptions) (*SyncResult, error) {
 				fmt.Fprintf(opts.Progress, "Found %d message bodies to cache\n", len(missingBodyUIDs))
 			}
 
-			if opts.Workers > 1 && len(missingBodyUIDs) > 25 {
+			if opts.Workers > 1 && len(missingBodyUIDs) > 1 {
 				if err := fetchMissingBodiesParallel(cache, mailbox, missingBodyUIDs, opts); err != nil {
 					return nil, err
 				}
@@ -436,7 +436,7 @@ func fetchMissingBodies(cache *Cache, mailbox string, uids []imap.UID, opts *Syn
 	}
 
 	for i, uid := range uids {
-		body, _, err := client.FetchMessage(uid)
+		body, err := client.FetchMessageLite(uid)
 		if err != nil {
 			return err
 		}
@@ -526,7 +526,7 @@ func fetchMissingBodiesParallel(cache *Cache, mailbox string, uids []imap.UID, o
 			}
 
 			for _, uid := range myUIDs {
-				body, _, err := client.FetchMessage(uid)
+				body, err := client.FetchMessageLite(uid)
 				if err != nil {
 					batchChan <- bodyBatch{err: fmt.Errorf("fetch body %d: %w", uid, err)}
 					return

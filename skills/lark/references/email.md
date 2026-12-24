@@ -380,7 +380,7 @@ All commands output JSON.
   "attachments": ["Q4_Report.pdf"]
 }
 ```
-`mail show` reads from the local cache first (bodies cached by `mail sync --include-bodies` or a previous `mail show`) and only connects to IMAP on a miss, caching the result; `source` says which (`cache` or `server`). `text` is the decoded text/plain body (stripped HTML as fallback), quoted history included. `attachments` lists real attachment file names (inline images are skipped). Pass `--raw` to also get the full raw RFC822 message as `body` (large: includes base64 attachments); only needed for debugging MIME.
+`mail sync --include-bodies` caches messages without their attachments: it reads the BODYSTRUCTURE and downloads only headers, text/plain + text/html and inline images up to 300 KB; other parts keep their MIME headers (so `attachments` still lists file names) with an empty body. Use `mail fetch` to get the full .eml with attachments. `mail show` reads from the local cache first (bodies cached by `mail sync --include-bodies` or a previous `mail show`) and only connects to IMAP on a miss, caching the result; `source` says which (`cache` or `server`). `text` is the decoded text/plain body (stripped HTML as fallback), quoted history included. `attachments` lists real attachment file names (inline images are skipped). Pass `--raw` to also get the full raw RFC822 message as `body` (large: includes base64 attachments); only needed for debugging MIME.
 
 ### mail sync Output
 ```json
