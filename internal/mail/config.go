@@ -46,6 +46,10 @@ func LoadCredentials() (*Credentials, error) {
 		return nil, fmt.Errorf("failed to parse mail credentials: %w", err)
 	}
 
+	if pw := os.Getenv("LARK_IMAP_PASSWORD"); pw != "" {
+		creds.Password = pw
+	}
+
 	return &creds, nil
 }
 
